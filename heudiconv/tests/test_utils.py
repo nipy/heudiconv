@@ -40,7 +40,7 @@ from .utils import HEURISTICS_PATH
 @pytest.mark.ai_generated
 def test_read_config_round_trip(tmp_path: Path) -> None:
     path = tmp_path / "conversion.edit.txt"
-    mapping = {("sub-{subject}/anat", ("nii.gz",), None): ["1", "2"]}
+    mapping = {("sub-{subject}/anat", ("nii.gz",), None): ["1", {"item": "2", "acq": "AP"}]}
     write_config(str(path), mapping)
     assert read_config(str(path)) == mapping
 
