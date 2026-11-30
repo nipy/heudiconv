@@ -34,13 +34,22 @@ under ``sourcedata/``, the first of these to apply is used:
    (Philips), if the files have at least two of those, and their volumes
    follow in time as they do in number.  The duration is from the first
    onset to the end of the last volume, a volume taking as long as onsets
-   are apart per their numbers.  This is the only source which leaves out
-   what precedes the first stored volume.
-3. **The AcquisitionDuration tag** (0018,9073) (``dicom-tag``), unless shorter than the
+   are apart per their numbers.  This and the next one are the only sources
+   which leave out what precedes the first stored volume.
+3. **RepetitionTime of a single echo-planar volume** (``epi-volume``) of
+   Siemens: an echo-planar (``ScanningSequence`` with ``EP``) volume is
+   acquired within a ``RepetitionTime``.  It is a single one if its protocol
+   is of a single volume, and the acquisition times of its files (slices)
+   are within a ``RepetitionTime``.  The tag and the protocol below would
+   count the dummy scans before it too.
+4. **The AcquisitionDuration tag** (0018,9073) (``dicom-tag``), unless shorter than the
    acquisition times of the files span (then it is of a single volume),
    longer than 4 hours, or of UIH, which has it in milliseconds.
-4. **The scan time declared in a Siemens protocol** (``lTotalScanTimeSec``)
-   (``siemens-protocol``), if the protocol is of a single volume.
+5. **The scan time declared in a Siemens protocol** (``lTotalScanTimeSec``)
+   (``siemens-protocol``), if the protocol is of a single volume.  That is
+   what is left for a volume which takes many ``RepetitionTime`` to acquire
+   (e.g. MPRAGE, gradient echo field maps).  It is an upper bound, since it
+   includes preparation and dummy scans.
 
 Spectroscopy gets none: its ``AcquisitionDuration`` could be of each file.
 

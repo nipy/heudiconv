@@ -56,9 +56,15 @@ SOURCES = OrderedDict(
             "planned should the scan have been aborted",
         ),
         (
+            "epi-volume",
+            "RepetitionTime of a single stored echo-planar (EPI) volume, which "
+            "is how long it takes to acquire. Does not include what precedes it",
+        ),
+        (
             "siemens-protocol",
             "Scan time which the Siemens protocol of a single volume declares "
-            "(lTotalScanTimeSec), in whole seconds",
+            "(lTotalScanTimeSec), in whole seconds. An upper bound: includes "
+            "preparation and dummy scans",
         ),
         (
             "tr-x-volumes",
@@ -184,6 +190,8 @@ class SeriesHeader:
     ge_locations: int | None = None
     #: lTotalScanTimeSec of a Siemens (CSA) protocol of a single volume
     siemens_duration: float | None = None
+    #: echo-planar: a volume is acquired within a RepetitionTime
+    is_epi: bool = False
 
     @classmethod
     def from_dicom(cls, dcm_data: dcm.Dataset) -> SeriesHeader:
@@ -199,6 +207,7 @@ class SeriesHeader:
             planned_volumes=_whole(dcm_data.get("NumberOfTemporalPositions")),
             ge_locations=_whole(_get_private(dcm_data, 0x0021, 0x4F, "GEMS_RELA_01")),
             siemens_duration=_get_siemens_duration(dcm_data),
+            is_epi=_is_epi(dcm_data),
         )
 
 
@@ -211,10 +220,12 @@ def estimate(
 
     1. GE's private tag, scaled to the volumes stored;
     2. onsets of the numbered volumes;
-    3. the ``AcquisitionDuration`` tag;
-    4. the scan time which a Siemens protocol of a single volume declares.
+    3. ``RepetitionTime`` of a single echo-planar volume of Siemens;
+    4. the ``AcquisitionDuration`` tag;
+    5. the scan time which a Siemens protocol of a single volume declares.
 
-    All but the second also count what precedes the first stored volume.
+    All but the second and third also count what precedes the first stored
+    volume.
     """
     if header.is_spectroscopy:
         # AcquisitionDuration could be of each of its files
@@ -233,6 +244,14 @@ def estimate(
             return Duration(seconds, "volume-onsets")
     times = [t.time for t in timings]
     span = (max(times) - min(times)).total_seconds() if times else 0.0
+    if (
+        header.is_epi
+        and header.siemens_duration is not None
+        and header.repetition_time
+        and span < header.repetition_time
+    ):
+        # a tag and the protocol would count the dummy scans before it
+        return Duration(header.repetition_time, "epi-volume")
     tag = header.acquisition_duration
     # UIH has it in milliseconds; shorter than the span it is of a volume
     if tag and not header.manufacturer.startswith("UIH") and span <= tag <= _LONGEST:
@@ -318,6 +337,14 @@ def _get_siemens_duration(dcm_data: dcm.Dataset) -> float | None:
     if protocol.get("lRepetitions"):
         return None
     return _positive(protocol.get("lTotalScanTimeSec"))
+
+
+def _is_epi(dcm_data: dcm.Dataset) -> bool:
+    """Whether echo-planar, per ScanningSequence or, enhanced, its own tag."""
+    sequence = dcm_data.get("ScanningSequence") or []
+    if isinstance(sequence, str):
+        sequence = [sequence]
+    return "EP" in sequence or dcm_data.get("EchoPlanarPulseSequence") == "YES"
 
 
 def _get_private(dcm_data: dcm.Dataset, group: int, offset: int, creator: str) -> Any:
