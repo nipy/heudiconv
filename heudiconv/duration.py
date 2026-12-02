@@ -51,7 +51,9 @@ SOURCES = OrderedDict(
         ),
         (
             "dicom-tag",
-            "AcquisitionDuration (0018,9073) of the DICOMs. Includes "
+            "AcquisitionDuration (0018,9073) of the DICOMs, unless they are "
+            "of a run planned to have more than one volume "
+            "(NumberOfTemporalPositions). An upper bound: includes "
             "preparation, reference and dummy scans, and is of what was "
             "planned should the scan have been aborted",
         ),
@@ -185,7 +187,8 @@ class SeriesHeader:
     acquisition_duration: float | None = None
     #: GE's private "Acquisition Duration" (0019,105A), in seconds
     ge_duration: float | None = None
-    #: NumberOfTemporalPositions: of how many volumes `ge_duration` is
+    #: NumberOfTemporalPositions: of how many volumes `ge_duration` and
+    #: `acquisition_duration` are
     planned_volumes: int | None = None
     #: GE's private "Locations in acquisition" (0021,104F): files per volume
     ge_locations: int | None = None
@@ -260,8 +263,14 @@ def estimate(
         # a tag and the protocol would count the dummy scans before it
         return Duration(header.repetition_time, "epi-volume")
     tag = header.acquisition_duration
-    # UIH has it in milliseconds; shorter than the span it is of a volume
-    if tag and not header.manufacturer.startswith("UIH") and span <= tag <= _LONGEST:
+    # UIH has it in milliseconds; shorter than the span it is of a volume;
+    # of more volumes than could be told apart here it is of all planned
+    if (
+        tag
+        and not header.manufacturer.startswith("UIH")
+        and span <= tag <= _LONGEST
+        and (header.planned_volumes or 1) == 1
+    ):
         return Duration(tag, "dicom-tag")
     if header.siemens_duration is not None:
         return Duration(header.siemens_duration, "siemens-protocol")

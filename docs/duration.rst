@@ -48,7 +48,12 @@ under ``sourcedata/``, the first of these to apply is used:
    protocol below would count the dummy scans before it too.
 4. **The AcquisitionDuration tag** (0018,9073) (``dicom-tag``), unless shorter than the
    acquisition times of the files span (then it is of a single volume),
-   longer than 4 hours, or of UIH, which has it in milliseconds.
+   longer than 4 hours, or of UIH, which has it in milliseconds.  Nor if
+   the run was planned to have more than one volume
+   (``NumberOfTemporalPositions``): its volumes could not be told apart
+   above, and the tag is of all of them, whichever are stored; so the 2
+   files of a reference volume of a run of 4 in ``dcm_qa_physio`` would get
+   its 33.9 s.
 5. **The scan time declared in a Siemens protocol** (``lTotalScanTimeSec``)
    (``siemens-protocol``), if the protocol is of a single volume.  That is
    what is left for a volume which takes many ``RepetitionTime`` to acquire
@@ -91,8 +96,8 @@ the collections, they also check that record against the DICOMs themselves.
 The durations in it are what the code gave; what is independent of the code
 is the number of volumes and the ``RepetitionTime`` which ``dcm2niix`` made
 of a series, recorded along where it made a single 4D image of it.
-269 series get a duration: 103 from the onsets of their volumes, 77 from
-GE's tag (27 of them scaled), 42 from ``AcquisitionDuration``, 31 from the
+267 series get a duration: 103 from the onsets of their volumes, 77 from
+GE's tag (27 of them scaled), 40 from ``AcquisitionDuration``, 31 from the
 ``RepetitionTime`` of a single echo-planar volume, and 16 from a Siemens
 protocol.
 

@@ -2512,6 +2512,12 @@ def test_duration_from_inherited_nifti_sidecar(scans_ds: ScansDataset) -> None:
     ],
 )
 def test_reconcile_acq_time(stored: str, expected: str | None) -> None:
+    # of no known timezone, DICOMs do not get to replace a value which has
+    # one, however far off (also by that timezone) it looks
+    naive = datetime(2020, 1, 1, 12)
+    for aware in "2020-01-01T12:00:05+01:00", "2020-01-01T11:00:05Z":
+        _reconcile_acq_time(row := {"filename": "x", "acq_time": aware}, naive, True)
+        assert row["acq_time"] == aware
     row = {"filename": "x", "acq_time": stored}
     earliest = datetime(2020, 1, 1, 12, tzinfo=timezone(timedelta(hours=1)))
     _reconcile_acq_time(row, earliest, fix=True)
@@ -2562,12 +2568,45 @@ def test_populate_scans_duration_failing_to_write(
 
 
 @pytest.mark.ai_generated
-def test_populate_scans_duration_no_scans_tsv(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize("path", ["", "nonexistent", "participants.tsv"])
+def test_populate_scans_duration_no_scans_tsv(tmp_path: Path, path: str) -> None:
+    # a mistyped path is for the user to know about
+    (tmp_path / "participants.tsv").write_text("participant_id\n")
+    with pytest.raises(ValueError, match=r"No '\*_scans.tsv' files found"):
+        populate_scans_duration(str(tmp_path / path))
+    assert [p.name for p in tmp_path.iterdir()] == ["participants.tsv"]
+
+
+@pytest.mark.ai_generated
+def test_populate_scans_duration_cli_does_all_paths(
+    scans_ds: ScansDataset, caplog: pytest.LogCaptureFixture
 ) -> None:
-    populate_scans_duration(str(tmp_path))
-    assert "No '*_scans.tsv' files found" in caplog.text
-    assert list(tmp_path.iterdir()) == []
+    # a path which fails does not keep those after it from being done
+    scans_ds.add_scan(sidecar={"Duration": 20.0})
+    missing = str(scans_ds.tmp_path / "nonexistent")
+    with pytest.raises(RuntimeError, match=f"failed for {missing}, see"):
+        runner(
+            [
+                "--command",
+                "populate-scans-duration",
+                "--files",
+                missing,
+                str(scans_ds.root),
+            ]
+        )
+    assert f"No '*_scans.tsv' files found under {missing}" in caplog.text
+    assert scans_ds.rows[0]["duration"] == "20.000"
+
+
+@pytest.mark.ai_generated
+def test_populate_scans_duration_of_uncompressed_nifti(scans_ds: ScansDataset) -> None:
+    # which is listed as .nii.gz nevertheless (gh-576); the row stays as is
+    nifti = scans_ds.add_scan(sidecar={"Duration": 20.0}).with_suffix(".nii.gz")
+    nifti.rename(nifti.with_suffix(""))
+    scans_ds.add_sourcedata(scans_ds.make_dicoms([0, 1, 2]))
+    populate_scans_duration(str(scans_ds.root))
+    assert scans_ds.rows[0]["filename"] == BOLD + ".nii.gz"
+    assert scans_ds.rows[0]["duration"] == "3.000"
 
 
 @pytest.mark.ai_generated

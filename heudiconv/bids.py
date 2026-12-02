@@ -1017,7 +1017,14 @@ def populate_scans_duration(
         `AcquisitionTime` of the scan's own JSON sidecar where unambiguous
         (see :func:`check_acq_time_congruency`).  Then the source DICOMs of
         every scan get read.  Otherwise a disagreement is warned about for
-        the scans whose `duration` gets established from them.
+        the scans whose `duration` gets filled in.
+
+    Raises
+    ------
+    ValueError
+        If there is no such file under `path`.
+    RuntimeError
+        If it failed for any of the scans or files, after the others are done.
     """
     if op.isfile(path):
         scans_tsvs = [path] if path.endswith("_scans.tsv") else []
@@ -1026,8 +1033,7 @@ def populate_scans_duration(
             find_files(r".*_scans\.tsv$", topdir=path, exclude_vcs=True)
         )
     if not scans_tsvs:
-        lgr.warning("No '*_scans.tsv' files found under %s", path)
-        return
+        raise ValueError(f"No '*_scans.tsv' files found under {path}")
     failures = 0
     for scans_tsv in scans_tsvs:
         try:
@@ -1082,11 +1088,10 @@ def _populate_scans_duration_file(
             try:
                 if not _is_within(op.join(session_dir, filename), bids_root):
                     raise ValueError(f"it is outside of the dataset ({bids_root})")
-                if not op.lexists(op.join(session_dir, filename)):
-                    raise FileNotFoundError("there is no such file")
+                nifti_fn = _find_listed_file(op.join(session_dir, filename))
                 _populate_scans_row(
                     row,
-                    op.join(session_dir, filename),
+                    nifti_fn,
                     bids_root,
                     want_duration,
                     fix_acq_time,
@@ -1107,6 +1112,18 @@ def _populate_scans_duration_file(
         lgr.info("Nothing to update in %s", scans_tsv)
     _ensure_scans_json(op.join(bids_root, "scans.json"))
     return failures
+
+
+def _find_listed_file(path: str) -> str:
+    """`path` as listed in a `_scans.tsv`, or what it is of an uncompressed NIfTI.
+
+    Which gets listed as ``.nii.gz`` too
+    (https://github.com/nipy/heudiconv/issues/576).
+    """
+    for candidate in (path, path.removesuffix(".gz")):
+        if op.lexists(candidate):
+            return candidate
+    raise FileNotFoundError("there is no such file")
 
 
 def _populate_scans_row(
@@ -1169,7 +1186,8 @@ def _reconcile_acq_time(
 
     Returns the resulting `acq_time`, None if `row` has no parseable one.
     A gap suggesting deliberately shifted dates (anonymization), which
-    fixing would undo, is left alone.
+    fixing would undo, is left alone, and so is an `acq_time` with a
+    timezone if `earliest` has none to replace it in.
     """
     try:
         stored = strptime_bids(row.get("acq_time") or "")
@@ -1177,12 +1195,16 @@ def _reconcile_acq_time(
         return None
     if earliest is None:
         return stored
-    # keep the stored value's timezone style (naive/aware)
+    # a naive stored value stays naive
+    lost_timezone = stored.tzinfo is not None and earliest.tzinfo is None
     earliest, comparable = naive_if_mixed_tz([earliest, stored])
     gap = earliest - comparable
     if abs(gap) <= ACQ_TIME_TOLERANCE:
         return stored
-    if abs(gap) > ACQ_TIME_DATE_SHIFT_THRESHOLD:
+    if lost_timezone:
+        fix = False
+        status = "the DICOMs tell no timezone to compare or fix it in"
+    elif abs(gap) > ACQ_TIME_DATE_SHIFT_THRESHOLD:
         fix = False
         status = "looks anonymized/date-shifted, not fixing"
     else:

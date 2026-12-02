@@ -310,6 +310,20 @@ def test_dcm_qa_table_is_current() -> None:  # pragma: no cover
             dict(acquisition_duration=14400.1), 1, [], None, id="over 4 hours"
         ),
         pytest.param(
+            dict(repetition_time=2.01, acquisition_duration=33.912, planned_volumes=4),
+            2,
+            _timings((0, 1, None), (0.0225, 1, None)),
+            None,
+            id="dcm_qa_physio SBRef: tag is of the 4 volumes of the run",
+        ),
+        pytest.param(
+            dict(acquisition_duration=33.912, planned_volumes=1),
+            2,
+            _timings((0, 1, None), (0.0225, 1, None)),
+            (33.912, "dicom-tag"),
+            id="tag of a run of a single volume",
+        ),
+        pytest.param(
             dict(is_spectroscopy=True, acquisition_duration=4.0),
             64,
             [],

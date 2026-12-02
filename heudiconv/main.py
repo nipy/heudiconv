@@ -95,10 +95,8 @@ def process_extra_commands(
         For 'populate-scans-duration': also recompute `duration` for scans
         which already have a value. Default is False.
     fix_acq_time : bool, optional
-        For 'populate-scans-duration': also overwrite `acq_time` with the
-        earliest acquisition timestamp re-derived from the source DICOMs,
-        when it disagrees with the one already stored, and likewise the JSON
-        sidecar's `AcquisitionTime` where unambiguous. Default is False.
+        For 'populate-scans-duration': the `fix_acq_time` of
+        :func:`heudiconv.bids.populate_scans_duration`. Default is False.
     """
 
     def ensure_has_files() -> None:
@@ -149,9 +147,20 @@ def process_extra_commands(
     elif command == "populate-scans-duration":
         ensure_has_files()
         assert files is not None  # for mypy now
+        failed = []
         for fname in files:
-            populate_scans_duration(
-                fname, overwrite=overwrite, fix_acq_time=fix_acq_time
+            try:
+                populate_scans_duration(
+                    fname, overwrite=overwrite, fix_acq_time=fix_acq_time
+                )
+            except (RuntimeError, ValueError) as exc:
+                # for the other paths to get done too
+                lgr.error("%s", exc)
+                failed.append(fname)
+        if failed:
+            raise RuntimeError(
+                "populate-scans-duration failed for %s, see the errors logged"
+                % ", ".join(failed)
             )
     elif command == "heuristics":
         from .utils import get_known_heuristics_with_descriptions
@@ -349,11 +358,8 @@ def workflow(
         Additional queue arguments passed as single string of space-separated
         Argument=Value pairs. Default is None.
     fix_acq_time : bool, optional
-        For --command populate-scans-duration: also overwrite `acq_time`
-        with the earliest acquisition timestamp re-derived from the source
-        DICOMs, when it disagrees with the one already stored, and likewise
-        the JSON sidecar's `AcquisitionTime` where unambiguous. Default is
-        False.
+        For --command populate-scans-duration: the `fix_acq_time` of
+        :func:`heudiconv.bids.populate_scans_duration`. Default is False.
 
     Notes
     -----

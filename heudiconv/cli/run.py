@@ -157,7 +157,7 @@ def get_parser() -> ArgumentParser:
         "and likewise the JSON sidecar's 'AcquisitionTime' as recorded by "
         "dcm2niix, where unambiguously off the same way. "
         "Without it a disagreement is only warned about, and only for the "
-        "scans whose 'duration' gets established from their DICOMs.",
+        "scans whose 'duration' gets filled in.",
     )
     parser.add_argument(
         "--datalad",
