@@ -2817,6 +2817,21 @@ def test_populate_bids_templates_syncs_existing_scans_json(tmp_path: Path) -> No
     assert scans_json["acq_time"] == {"Description": "old"}  # untouched
     assert scans_json["MyCustomField"] == {"Description": "x"}  # untouched
 
+    # one of an earlier version gains the sources which it does not describe,
+    # where they belong, keeping the descriptions which it has
+    levels = scans_json["duration_source"]["Levels"]
+    del levels["epi-volume"]
+    levels["ge-tag"] = "mine"
+    save_json(str(tmp_path / "scans.json"), scans_json)
+    populate_bids_templates(str(tmp_path))
+    levels = load_json(str(tmp_path / "scans.json"))["duration_source"]["Levels"]
+    assert list(levels) == list(duration.SOURCES)
+    assert levels == {**duration.SOURCES, "ge-tag": "mine"}
+    # and one which describes it in its own way is left alone
+    save_json(str(tmp_path / "scans.json"), {"duration_source": "mine"})
+    populate_bids_templates(str(tmp_path))
+    assert load_json(str(tmp_path / "scans.json"))["duration_source"] == "mine"
+
 
 @pytest.mark.ai_generated
 @pytest.mark.parametrize(

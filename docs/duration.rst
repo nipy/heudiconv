@@ -36,12 +36,16 @@ under ``sourcedata/``, the first of these to apply is used:
    onset to the end of the last volume, a volume taking as long as onsets
    are apart per their numbers.  This and the next one are the only sources
    which leave out what precedes the first stored volume.
-3. **RepetitionTime of a single echo-planar volume** (``epi-volume``) of
-   Siemens: an echo-planar (``ScanningSequence`` with ``EP``) volume is
-   acquired within a ``RepetitionTime``.  It is a single one if its protocol
-   is of a single volume, and the acquisition times of its files (slices)
-   are within a ``RepetitionTime``.  The tag and the protocol below would
-   count the dummy scans before it too.
+3. **RepetitionTime of a single 2D single-shot echo-planar volume**
+   (``epi-volume``) of Siemens.  A volume of a 2D (``MRAcquisitionType``)
+   echo-planar (``ScanningSequence`` with ``EP``) acquisition which is not
+   segmented (``sFastImaging.lSegments`` of the protocol) is acquired
+   within a ``RepetitionTime``; 3D ones take a ``RepetitionTime`` per
+   segment.  What is derived (``ImageType``) from such an acquisition is
+   not one.  It is a single volume if its protocol is of a single one, all
+   its files have the same ``AcquisitionNumber``, and their acquisition
+   times (of slices) are within a ``RepetitionTime``.  The tag and the
+   protocol below would count the dummy scans before it too.
 4. **The AcquisitionDuration tag** (0018,9073) (``dicom-tag``), unless shorter than the
    acquisition times of the files span (then it is of a single volume),
    longer than 4 hours, or of UIH, which has it in milliseconds.
@@ -88,8 +92,9 @@ The durations in it are what the code gave; what is independent of the code
 is the number of volumes and the ``RepetitionTime`` which ``dcm2niix`` made
 of a series, recorded along where it made a single 4D image of it.
 269 series get a duration: 103 from the onsets of their volumes, 77 from
-GE's tag (27 of them scaled), 42 from ``AcquisitionDuration``, and 47 from a
-Siemens protocol.
+GE's tag (27 of them scaled), 42 from ``AcquisitionDuration``, 31 from the
+``RepetitionTime`` of a single echo-planar volume, and 16 from a Siemens
+protocol.
 
 **The tag counts more than what is stored.**  For complete Siemens XA runs it
 exceeds what the onsets of their volumes span by an amount which depends on
@@ -148,6 +153,12 @@ Known limitations
   stored volumes 2 s apart of ``dcm_qa_ge``.  The latter two are moreover
   of what was planned.  How GE's tag is for a run aborted on the scanner
   was not checked.
+- A single echo-planar volume is taken to last one ``RepetitionTime``.
+  That is too short if it was acquired in more than one, which the header
+  does not always tell (readout-segmented diffusion, averages): the M0 of
+  ``pcasl_2d_m0`` of ``dcm_qa_asl`` gets 2 s, its protocol declaring 16 s,
+  and whether those 8 ``RepetitionTime`` are of dummy scans was not
+  established.
 - Times of the frames of a multi-frame (enhanced) file are not looked at,
   so a run stored in a single such file gets its tag: 16.4 s for the 4
   volumes 1.5 s apart of the Philips ``resting_state`` of ``dcm_qa_enh``,

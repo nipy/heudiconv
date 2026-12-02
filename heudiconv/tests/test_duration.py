@@ -324,7 +324,7 @@ def test_dcm_qa_table_is_current() -> None:  # pragma: no cover
             id="dcm_qa_fmap: protocol, timestamps being of slices",
         ),
         pytest.param(
-            dict(siemens_duration=14.0, repetition_time=7.2, is_epi=True),
+            dict(siemens_duration=14.0, repetition_time=7.2, is_single_shot_epi=True),
             48,
             _timings(*((i * 0.15, 1, None) for i in range(48))),
             (7.2, "epi-volume"),
@@ -334,7 +334,7 @@ def test_dcm_qa_table_is_current() -> None:  # pragma: no cover
             dict(
                 siemens_duration=14.0,
                 repetition_time=7.2,
-                is_epi=True,
+                is_single_shot_epi=True,
                 acquisition_duration=14.4,
             ),
             1,
@@ -343,25 +343,53 @@ def test_dcm_qa_table_is_current() -> None:  # pragma: no cover
             id="single EPI volume: a TR rather than the tag",
         ),
         pytest.param(
-            dict(siemens_duration=14.0, repetition_time=7.2, is_epi=True),
+            dict(siemens_duration=14.0, repetition_time=7.2, is_single_shot_epi=True),
             2,
             _timings((0, 1, None), (7.2, 1, None)),
             (14.0, "siemens-protocol"),
             id="EPI files a TR apart are not of a single volume",
         ),
         pytest.param(
-            dict(repetition_time=7.2, is_epi=True),
+            dict(repetition_time=7.2, is_single_shot_epi=True),
             1,
             _timings((0, 1, None)),
             None,
             id="EPI not known to be of a single volume, e.g. a 4D file",
         ),
         pytest.param(
-            dict(siemens_duration=14.0, is_epi=True),
+            dict(siemens_duration=14.0, is_single_shot_epi=True),
             1,
             _timings((0, 1, None)),
             (14.0, "siemens-protocol"),
             id="single EPI volume without a TR",
+        ),
+        pytest.param(
+            dict(siemens_duration=251.0, repetition_time=3.58, is_single_shot_epi=True),
+            65,
+            _timings(*((0, i, None) for i in range(1, 66))),
+            (251.0, "siemens-protocol"),
+            id="EPI volumes which the times of their files do not tell apart",
+        ),
+        pytest.param(
+            dict(siemens_duration=251.0, repetition_time=3.58, is_single_shot_epi=True),
+            65,
+            [],
+            (251.0, "siemens-protocol"),
+            id="EPI files without times",
+        ),
+        pytest.param(
+            dict(siemens_duration=251.0, repetition_time=3.58, is_single_shot_epi=True),
+            2,
+            _timings((0, 1, None)),
+            (251.0, "siemens-protocol"),
+            id="EPI files not all of which have a time",
+        ),
+        pytest.param(
+            dict(siemens_duration=251.0, repetition_time=3.58, is_single_shot_epi=True),
+            1,
+            _timings((0, None, None)),
+            (251.0, "siemens-protocol"),
+            id="EPI file of no known volume",
         ),
         pytest.param(
             dict(ge_duration=60.0, planned_volumes=60, ge_locations=77),
@@ -483,12 +511,27 @@ def _with_private(tag: int, creator: str, vr: str, value: Any) -> Dataset:
             dict(repetition_time=1.81),
         ),
         (_dataset(AcquisitionDuration=12.5), dict(acquisition_duration=12.5)),
-        (_dataset(ScanningSequence="EP"), dict(is_epi=True)),
-        (_dataset(ScanningSequence=["EP", "SE"]), dict(is_epi=True)),
-        (_dataset(ScanningSequence=["GR", "IR"]), {}),
-        # where enhanced DICOMs have it
-        (_dataset(EchoPlanarPulseSequence="YES"), dict(is_epi=True)),
-        (_dataset(EchoPlanarPulseSequence="NO"), {}),
+        (
+            _dataset(ScanningSequence="EP", MRAcquisitionType="2D"),
+            dict(is_single_shot_epi=True),
+        ),
+        (
+            _dataset(ScanningSequence=["EP", "SE"], MRAcquisitionType="2D"),
+            dict(is_single_shot_epi=True),
+        ),
+        (_dataset(ScanningSequence=["GR", "IR"], MRAcquisitionType="2D"), {}),
+        # a volume of which could take many RepetitionTime
+        (_dataset(ScanningSequence="EP", MRAcquisitionType="3D"), {}),
+        (_dataset(ScanningSequence="EP"), {}),
+        # has the header of what it is derived from
+        (
+            _dataset(
+                ScanningSequence="EP",
+                MRAcquisitionType="2D",
+                ImageType=["DERIVED", "PRIMARY", "DIFFUSION", "TRACEW"],
+            ),
+            {},
+        ),
         (_dataset(AcquisitionDuration=-5.0), {}),
         (_dataset(NumberOfTemporalPositions=60), dict(planned_volumes=60)),
         (
@@ -527,6 +570,8 @@ def test_series_header_siemens_duration(name: str, expected: float | None) -> No
         # 3 volumes 4.15s (their TR) apart, not the 591s which their protocol
         # declares
         ("b0dwiForFmap/*.dcm", (12.45, "volume-onsets")),
+        # a single one of those volumes: its TR, not the 591s either
+        ("b0dwiForFmap/b0dwi_for_fmap+00001.dcm", (4.15, "epi-volume")),
         # a single volume: what its protocol declares
         ("phantom.dcm", (14.0, "siemens-protocol")),
         # nothing to go by: its protocol is of more than a volume

@@ -57,8 +57,9 @@ SOURCES = OrderedDict(
         ),
         (
             "epi-volume",
-            "RepetitionTime of a single stored echo-planar (EPI) volume, which "
-            "is how long it takes to acquire. Does not include what precedes it",
+            "RepetitionTime of a single stored volume of a 2D single-shot "
+            "echo-planar (EPI) acquisition, which is how long such a volume "
+            "takes to acquire. Does not include what precedes it",
         ),
         (
             "siemens-protocol",
@@ -190,13 +191,15 @@ class SeriesHeader:
     ge_locations: int | None = None
     #: lTotalScanTimeSec of a Siemens (CSA) protocol of a single volume
     siemens_duration: float | None = None
-    #: echo-planar: a volume is acquired within a RepetitionTime
-    is_epi: bool = False
+    #: 2D single-shot echo-planar, as acquired: a volume of it is acquired
+    #: within a RepetitionTime
+    is_single_shot_epi: bool = False
 
     @classmethod
     def from_dicom(cls, dcm_data: dcm.Dataset) -> SeriesHeader:
         repetition_time = _positive(_get_repetition_time(dcm_data))
         ge_duration = _positive(_get_private(dcm_data, 0x0019, 0x5A, "GEMS_ACQU_01"))
+        protocol = parse_private_csa_protocol(dcm_data)
         return cls(
             manufacturer=str(dcm_data.get("Manufacturer", "")),
             is_spectroscopy=dcm_data.get("SOPClassUID") == _SPECTROSCOPY_SOP_CLASS,
@@ -206,8 +209,8 @@ class SeriesHeader:
             ge_duration=ge_duration and ge_duration * 1e-6,
             planned_volumes=_whole(dcm_data.get("NumberOfTemporalPositions")),
             ge_locations=_whole(_get_private(dcm_data, 0x0021, 0x4F, "GEMS_RELA_01")),
-            siemens_duration=_get_siemens_duration(dcm_data),
-            is_epi=_is_epi(dcm_data),
+            siemens_duration=_get_siemens_duration(protocol),
+            is_single_shot_epi=_is_single_shot_epi(dcm_data, protocol),
         )
 
 
@@ -220,7 +223,7 @@ def estimate(
 
     1. GE's private tag, scaled to the volumes stored;
     2. onsets of the numbered volumes;
-    3. ``RepetitionTime`` of a single echo-planar volume of Siemens;
+    3. ``RepetitionTime`` of a single 2D single-shot EPI volume of Siemens;
     4. the ``AcquisitionDuration`` tag;
     5. the scan time which a Siemens protocol of a single volume declares.
 
@@ -245,10 +248,14 @@ def estimate(
     times = [t.time for t in timings]
     span = (max(times) - min(times)).total_seconds() if times else 0.0
     if (
-        header.is_epi
+        header.is_single_shot_epi
         and header.siemens_duration is not None
         and header.repetition_time
         and span < header.repetition_time
+        # all the files are known to be of one volume
+        and len(timings) == n_files
+        and len({t.acquisition_number for t in timings}) == 1
+        and timings[0].acquisition_number is not None
     ):
         # a tag and the protocol would count the dummy scans before it
         return Duration(header.repetition_time, "epi-volume")
@@ -327,24 +334,32 @@ def _get_repetition_time(dcm_data: dcm.Dataset) -> Any:
     return dcm_data.get("RepetitionTime")
 
 
-def _get_siemens_duration(dcm_data: dcm.Dataset) -> float | None:
-    """lTotalScanTimeSec of a Siemens (CSA) protocol, if it is of a single volume.
+def _get_siemens_duration(protocol: dict[str, Any]) -> float | None:
+    """lTotalScanTimeSec of a Siemens (CSA) `protocol`, if it is of a single volume.
 
     For more of them (lRepetitions) it could be of an aborted run, with just
     a part of what was planned.
     """
-    protocol = parse_private_csa_protocol(dcm_data)
     if protocol.get("lRepetitions"):
         return None
     return _positive(protocol.get("lTotalScanTimeSec"))
 
 
-def _is_epi(dcm_data: dcm.Dataset) -> bool:
-    """Whether echo-planar, per ScanningSequence or, enhanced, its own tag."""
+def _is_single_shot_epi(dcm_data: dcm.Dataset, protocol: dict[str, Any]) -> bool:
+    """Whether a 2D echo-planar acquisition, not segmented per Siemens `protocol`.
+
+    Not what is derived from one (e.g. a trace-weighted image of a diffusion
+    series), which has the header of all it is derived from.
+    """
     sequence = dcm_data.get("ScanningSequence") or []
-    if isinstance(sequence, str):
-        sequence = [sequence]
-    return "EP" in sequence or dcm_data.get("EchoPlanarPulseSequence") == "YES"
+    image_type = dcm_data.get("ImageType") or []
+    return (
+        "EP" in ([sequence] if isinstance(sequence, str) else sequence)
+        and dcm_data.get("MRAcquisitionType") == "2D"
+        and "DERIVED"
+        not in ([image_type] if isinstance(image_type, str) else image_type)
+        and (_positive(protocol.get("sFastImaging.lSegments")) or 1) <= 1
+    )
 
 
 def _get_private(dcm_data: dcm.Dataset, group: int, offset: int, creator: str) -> Any:

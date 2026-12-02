@@ -545,17 +545,27 @@ def _save_json_keeping_readonly(json_file: str, data: Any, **kwargs: Any) -> Non
 def _ensure_scans_json(scans_json: str) -> None:
     """Create `scans_json`, or add the ``SCANS_FILE_FIELDS`` keys it is missing.
 
-    Anything else in an existing one, e.g. user-defined keys, is left
-    untouched, and so is one without content (e.g. annexed and not present).
+    And the ``Levels`` which its ``duration_source`` is missing, should it be
+    of an earlier version.  Anything else in an existing one, e.g.
+    user-defined keys, is left untouched, and so is one without content
+    (e.g. annexed and not present).
     """
     if op.islink(scans_json) and not op.exists(scans_json):
         return
     meta = load_json(scans_json) if op.exists(scans_json) else {}
     if not isinstance(meta, dict):
         raise ValueError(f"{scans_json} does not contain a JSON object")
-    missing = {k: v for k, v in SCANS_FILE_FIELDS.items() if k not in meta}
-    if missing:
-        _save_json_keeping_readonly(scans_json, {**meta, **missing}, sort_keys=False)
+    updated = {**meta, **{k: v for k, v in SCANS_FILE_FIELDS.items() if k not in meta}}
+    source = updated["duration_source"]
+    levels = source.get("Levels") if isinstance(source, dict) else None
+    if isinstance(levels, dict) and duration.SOURCES.keys() - levels.keys():
+        # in the order of duration.SOURCES, with the descriptions it has
+        updated["duration_source"] = {
+            **source,
+            "Levels": {**duration.SOURCES, **levels},
+        }
+    if updated != meta:
+        _save_json_keeping_readonly(scans_json, updated, sort_keys=False)
 
 
 def _merge_scans_header(existing_header: list[str], additions: list[str]) -> list[str]:
