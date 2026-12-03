@@ -64,6 +64,15 @@ SCANS_FILE_FIELDS = OrderedDict(
 HEUDICONV_VERSION_JSON_KEY = "HeudiconvVersion"
 
 
+#: Supported modes of handling dates in the .json sidecars
+SANITIZE_DATES_MODES = ("remove", "nothing")
+
+#: Fields of the .json sidecars to be dropped in the "remove" mode
+SENSITIVE_DATE_FIELDS = tuple(
+    f1 + f2 for f1 in ("Acquisition", "Study", "Series") for f2 in ("DateTime", "Date")
+) + ("PatientBirthDate",)
+
+
 class BIDSError(Exception):
     pass
 
@@ -297,22 +306,48 @@ def populate_aggregated_jsons(path: str) -> None:
         save_json(task_file, fields, sort_keys=True, pretty=True)
 
 
-def tuneup_bids_json_files(json_files: list[str]) -> None:
-    """Given a list of BIDS .json files, e.g."""
+def tuneup_bids_json_files(
+    json_files: list[str], sanitize_dates: str = "remove"
+) -> None:
+    """Given a list of BIDS .json files, tune them up
+
+    Handles dates according to `sanitize_dates`, records the HeuDiConv version,
+    and places echo times into the phasediff file of a fieldmap.
+
+    Parameters
+    ----------
+    json_files : list of str
+        Paths to the .json files, to be modified in place
+    sanitize_dates : {'remove', 'nothing'}, optional
+        With 'remove' (default), drop `SENSITIVE_DATE_FIELDS`, and raise an error
+        if any other mention of "Date" remains.  With 'nothing', leave all
+        dates, possibly including the birth date of the patient, as they are.
+
+    Raises
+    ------
+    ValueError
+        If `sanitize_dates` is not a known mode, or if, with 'remove', there is
+        still some "Date" in the file.
+    """
+    if sanitize_dates not in SANITIZE_DATES_MODES:
+        raise ValueError(
+            f"Unknown sanitize_dates mode {sanitize_dates!r}. "
+            f"Known are: {', '.join(SANITIZE_DATES_MODES)}"
+        )
     if not json_files:
         return
     # Harmonize generic .json formatting
     for jsonfile in json_files:
         json_ = load_json(jsonfile)
         # sanitize!
-        for f1 in ["Acquisition", "Study", "Series"]:
-            for f2 in ["DateTime", "Date"]:
-                json_.pop(f1 + f2, None)
+        if sanitize_dates == "remove":
+            for field in SENSITIVE_DATE_FIELDS:
+                json_.pop(field, None)
         # TODO:  should actually be placed into series file which must
         #        go under annex (not under git) and marked as sensitive
         # MG - Might want to replace with flag for data sensitivity
         # related - https://github.com/nipy/heudiconv/issues/92
-        if "Date" in str(json_):
+        if sanitize_dates == "remove" and "Date" in str(json_):
             # Let's hope no word 'Date' comes within a study name or smth like
             # that
             raise ValueError("There must be no dates in .json sidecar")

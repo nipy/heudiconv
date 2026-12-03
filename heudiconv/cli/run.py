@@ -7,6 +7,7 @@ import os
 import sys
 
 from .. import __version__
+from ..bids import SANITIZE_DATES_MODES
 from ..main import workflow
 
 lgr = logging.getLogger(__name__)
@@ -185,6 +186,18 @@ def get_parser() -> ArgumentParser:
         "--minmeta",
         action="store_true",
         help="Exclude dcmstack meta information in sidecar jsons.",
+    )
+    parser.add_argument(
+        "--sanitize-dates",
+        choices=SANITIZE_DATES_MODES,
+        default="remove",
+        help="How to handle dates in the JSON sidecars. 'remove' (default) "
+        "drops the acquisition, study, and series dates and the birth date of "
+        "the patient, and fails if any other mention of 'Date' remains. "
+        "'nothing' leaves all dates as they are, which can leave the birth "
+        "date of the patient in the sidecars if anonymization by dcm2niix is "
+        "off. Only JSON sidecars are affected: e.g., _scans.tsv files contain "
+        "acquisition times (acq_time) in either mode.",
     )
     parser.add_argument(
         "--random-seed", type=int, default=None, help="Random seed to initialize RNG."
