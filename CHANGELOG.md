@@ -1,3 +1,65 @@
+# v1.7.0 (Thu Dec 03 2026)
+
+### Release Notes
+
+#### Add acquisition duration tracking to BIDS _scans.tsv files ([#872](https://github.com/nipy/heudiconv/pull/872))
+
+#### 🚀 Enhancement
+
+- New `duration` column in `_scans.tsv`, and `duration_source` telling what it was established from (described, with its levels, in `scans.json`). See the new `docs/duration.rst`.
+- `--command populate-scans-duration [--overwrite] [--fix-acq-time]` fills them in for already-converted datasets. It fails, after doing the rest, if content it needs cannot be read or a path has no `*_scans.tsv`.
+
+#### 🐛 Bug Fix
+
+- `acq_time` is now the earliest acquisition timestamp across a run's DICOMs, not whichever sorted first ([#875](https://github.com/nipy/heudiconv/issues/875), [#876](https://github.com/nipy/heudiconv/issues/876)) -- it was typically a few seconds late for interleaved multiband Siemens acquisitions. **Re-converting such a run will show an earlier `acq_time` than before.**
+- dcm2niix's sidecar `AcquisitionTime` is checked against `acq_time` and corrected when unambiguously affected by the same bias ([dcm2niix#1039](https://github.com/rordenlab/dcm2niix/issues/1039)).
+- A `_scans.tsv` written by an older version, or with custom columns, keeps every value under its own column when rows are added; a re-converted file's row is refreshed.
+- An existing `scans.json` gets the descriptions it is missing; a malformed one is now an error at conversion.
+- JSON sidecars' numeric arrays (e.g. `SliceTiming`) now stay on one line; re-converting reformats existing sidecars, values unchanged.
+
+#### ⚠️ API
+
+- `get_formatted_scans_key_row` returns 5 values, and `add_rows_to_scans_keys_file` requires rows of 5 (`acq_time`, `duration`, `duration_source`, `operator`, `randstr`); a caller passing 3 gets a `ValueError`.
+
+---
+
+#### 🚀 Enhancement
+
+- Add acquisition duration tracking to BIDS _scans.tsv files [#872](https://github.com/nipy/heudiconv/pull/872) ([@bhanuprasad14](https://github.com/bhanuprasad14) [@claude](https://github.com/claude) [@yarikoptic](https://github.com/yarikoptic) [@yarikoptic-gitmate](https://github.com/yarikoptic-gitmate))
+- Keep archived DICOM metadata reproducible across conversions [#882](https://github.com/nipy/heudiconv/pull/882) ([@Aschenbath](https://github.com/Aschenbath) [@yarikoptic](https://github.com/yarikoptic))
+- Drop support for Python 3.9, add 3.14, use typing features of Python 3.10 [#887](https://github.com/nipy/heudiconv/pull/887) ([@claude](https://github.com/claude) [@yarikoptic-gitmate](https://github.com/yarikoptic-gitmate))
+- Correct dcm2niix's sidecar AcquisitionTime when unambiguously off [#879](https://github.com/nipy/heudiconv/pull/879) ([@claude](https://github.com/claude) [@yarikoptic-gitmate](https://github.com/yarikoptic-gitmate))
+
+#### 🐛 Bug Fix
+
+- Parse cached conversion tables without executing expressions [#880](https://github.com/nipy/heudiconv/pull/880) ([@jdotc1](https://github.com/jdotc1) [@yarikoptic](https://github.com/yarikoptic))
+- Support nibabel 5.5: use the same frame filters for multiframe DICOMs with any nibabel [#886](https://github.com/nipy/heudiconv/pull/886) ([@claude](https://github.com/claude) [@yarikoptic-gitmate](https://github.com/yarikoptic-gitmate))
+- Do not let series-start times skew acq_time and duration [#878](https://github.com/nipy/heudiconv/pull/878) ([@claude](https://github.com/claude) [@yarikoptic-gitmate](https://github.com/yarikoptic-gitmate))
+
+#### 🏠 Internal
+
+- Do allow for tracking parallel processes while doing coverage [#890](https://github.com/nipy/heudiconv/pull/890) ([@yarikoptic](https://github.com/yarikoptic))
+
+#### 📝 Documentation
+
+- docs: expand CONTRIBUTING.rst with test data and review guidance [#900](https://github.com/nipy/heudiconv/pull/900) ([@claude](https://github.com/claude) [@yarikoptic-gitmate](https://github.com/yarikoptic-gitmate))
+- DOC: progress year for docs statement to 2026 [#889](https://github.com/nipy/heudiconv/pull/889) ([@yarikoptic](https://github.com/yarikoptic))
+
+#### 🧪 Tests
+
+- Test with the lowest supported versions of dependencies, and make the stated lower bounds valid [#888](https://github.com/nipy/heudiconv/pull/888) ([@claude](https://github.com/claude) [@yarikoptic-gitmate](https://github.com/yarikoptic-gitmate))
+
+#### Authors: 6
+
+- [@bhanuprasad14](https://github.com/bhanuprasad14)
+- Claude ([@claude](https://github.com/claude))
+- Jeff ([@jdotc1](https://github.com/jdotc1))
+- Nash Aschenbath ([@Aschenbath](https://github.com/Aschenbath))
+- Yaroslav Halchenko ([@yarikoptic](https://github.com/yarikoptic))
+- Yaroslav Halchenko (AI-driven) ([@yarikoptic-gitmate](https://github.com/yarikoptic-gitmate))
+
+---
+
 # v1.6.0 (Tue Nov 10 2026)
 
 #### 🚀 Enhancement

@@ -8,7 +8,12 @@ from types import TracebackType
 from typing import Any
 
 from . import __packagename__, __version__
-from .bids import populate_bids_templates, populate_intended_for, tuneup_bids_json_files
+from .bids import (
+    populate_bids_templates,
+    populate_intended_for,
+    populate_scans_duration,
+    tuneup_bids_json_files,
+)
 from .convert import prep_conversion
 from .due import Doi, due
 from .parser import get_study_sessions
@@ -61,16 +66,20 @@ def process_extra_commands(
     session: str | None,
     subjs: list[str] | None,
     grouping: str,
+    overwrite: bool = False,
+    fix_acq_time: bool = False,
 ) -> None:
     """
     Perform custom command instead of regular operations. Supported commands:
-    ['treat-json', 'ls', 'populate-templates', 'populate-intended-for']
+    ['treat-json', 'ls', 'populate-templates', 'populate-intended-for',
+    'populate-scans-duration']
 
     Parameters
     ----------
     outdir : str
         Output directory
-    command : {'treat-json', 'ls', 'populate-templates', 'populate-intended-for'}
+    command : {'treat-json', 'ls', 'populate-templates',
+               'populate-intended-for', 'populate-scans-duration'}
         Heudiconv command to run
     files : list of str or None
         List of files if command needs/expects it
@@ -82,6 +91,12 @@ def process_extra_commands(
         List of subject identifiers
     grouping : {'studyUID', 'accession_number', 'all', 'custom'}
         How to group dicoms.
+    overwrite : bool, optional
+        For 'populate-scans-duration': also recompute `duration` for scans
+        which already have a value. Default is False.
+    fix_acq_time : bool, optional
+        For 'populate-scans-duration': the `fix_acq_time` of
+        :func:`heudiconv.bids.populate_scans_duration`. Default is False.
     """
 
     def ensure_has_files() -> None:
@@ -133,6 +148,24 @@ def process_extra_commands(
             "--sanitize-dates option while converting instead."
         )
         tuneup_bids_json_files(files, sanitize_dates="remove")
+    elif command == "populate-scans-duration":
+        ensure_has_files()
+        assert files is not None  # for mypy now
+        failed = []
+        for fname in files:
+            try:
+                populate_scans_duration(
+                    fname, overwrite=overwrite, fix_acq_time=fix_acq_time
+                )
+            except (RuntimeError, ValueError) as exc:
+                # for the other paths to get done too
+                lgr.error("%s", exc)
+                failed.append(fname)
+        if failed:
+            raise RuntimeError(
+                "populate-scans-duration failed for %s, see the errors logged"
+                % ", ".join(failed)
+            )
     elif command == "heuristics":
         from .utils import get_known_heuristics_with_descriptions
 
@@ -240,6 +273,7 @@ def workflow(
     queue: str | None = None,
     queue_args: str | None = None,
     sanitize_dates: str = "remove",
+    fix_acq_time: bool = False,
 ) -> None:
     """Run the HeuDiConv conversion workflow.
 
@@ -309,7 +343,8 @@ def workflow(
     debug : bool, optional
         Do not catch exceptions and show exception traceback. Default is False.
     command : {'heuristics', 'heuristic-info', 'ls', 'populate-templates',
-               'sanitize-jsons', 'treat-jsons', 'populate-intended-for', None}, optional
+               'sanitize-jsons', 'treat-jsons', 'populate-intended-for',
+               'populate-scans-duration', None}, optional
         Custom action to be performed on provided files instead of regular
         operation. Default is None.
     grouping : {'studyUID', 'accession_number', 'all', 'custom'}, optional
@@ -332,6 +367,9 @@ def workflow(
         affected). 'remove' drops known date fields, including the birth date
         of the patient, and fails if any other "Date" remains. 'nothing' leaves
         all dates as they are. Default is 'remove'.
+    fix_acq_time : bool, optional
+        For --command populate-scans-duration: the `fix_acq_time` of
+        :func:`heudiconv.bids.populate_scans_duration`. Default is False.
 
     Notes
     -----
@@ -394,6 +432,8 @@ def workflow(
             session,
             subjs,
             grouping,
+            overwrite,
+            fix_acq_time,
         )
         return
     #
