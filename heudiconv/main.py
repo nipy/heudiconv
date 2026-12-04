@@ -143,7 +143,11 @@ def process_extra_commands(
     elif command == "sanitize-jsons":
         ensure_has_files()
         assert files is not None  # for mypy now
-        tuneup_bids_json_files(files)
+        lgr.warning(
+            "Command sanitize-jsons always removes dates. Consider using the "
+            "--sanitize-dates option while converting instead."
+        )
+        tuneup_bids_json_files(files, sanitize_dates="remove")
     elif command == "populate-scans-duration":
         ensure_has_files()
         assert files is not None  # for mypy now
@@ -268,6 +272,7 @@ def workflow(
     dcmconfig: str | None = None,
     queue: str | None = None,
     queue_args: str | None = None,
+    sanitize_dates: str = "remove",
     fix_acq_time: bool = False,
 ) -> None:
     """Run the HeuDiConv conversion workflow.
@@ -357,6 +362,11 @@ def workflow(
     queue_args : str or None, optional
         Additional queue arguments passed as single string of space-separated
         Argument=Value pairs. Default is None.
+    sanitize_dates : {'remove', 'nothing'}, optional
+        How to handle dates in the .json sidecars (_scans.tsv files are not
+        affected). 'remove' drops known date fields, including the birth date
+        of the patient, and fails if any other "Date" remains. 'nothing' leaves
+        all dates as they are. Default is 'remove'.
     fix_acq_time : bool, optional
         For --command populate-scans-duration: the `fix_acq_time` of
         :func:`heudiconv.bids.populate_scans_duration`. Default is False.
@@ -533,6 +543,7 @@ def workflow(
             overwrite=overwrite,
             dcmconfig=dcmconfig,
             grouping=grouping,
+            sanitize_dates=sanitize_dates,
         )
 
         lgr.info(

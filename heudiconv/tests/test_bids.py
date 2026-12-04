@@ -30,6 +30,7 @@ import pytest
 
 from heudiconv import duration
 from heudiconv.bids import (
+    HEUDICONV_VERSION_JSON_KEY,
     SHIM_KEY,
     AllowedCriteriaForFmapAssignment,
     BIDSFile,
@@ -1818,6 +1819,57 @@ def test_sanitize_label() -> None:
     assert sanitize_label("az XZ-@09") == "azXZ09"
     with pytest.raises(ValueError):
         sanitize_label(" @ ")
+
+
+@pytest.mark.ai_generated
+@pytest.mark.parametrize(
+    "kwargs,extra,kept,error",
+    [
+        ({}, {}, False, None),
+        ({"sanitize_dates": "remove"}, {}, False, None),
+        ({"sanitize_dates": "nothing"}, {}, True, None),
+        ({"sanitize_dates": "nothing"}, {"ContentDate": "20231015"}, True, None),
+        (
+            {"sanitize_dates": "remove"},
+            {"ContentDate": "20231015"},
+            None,
+            "must be no dates",
+        ),
+        ({"sanitize_dates": "shift"}, {}, None, "Unknown sanitize_dates mode"),
+    ],
+)
+def test_tuneup_bids_json_files_sanitize_dates(
+    tmp_path: Path,
+    kwargs: dict[str, str],
+    extra: dict[str, str],
+    kept: bool | None,
+    error: str | None,
+) -> None:
+    dates = {
+        "AcquisitionDate": "20231015",
+        "AcquisitionDateTime": "2023-10-15T12:00:00.000000",
+        "StudyDate": "20231015",
+        "StudyDateTime": "2023-10-15T12:00:00.000000",
+        "SeriesDate": "20231015",
+        "SeriesDateTime": "2023-10-15T12:00:00.000000",
+        "PatientBirthDate": "1980-01-01",
+        **extra,
+    }
+    others = {"AcquisitionTime": "12:00:00.000000", "EchoTime": 0.03}
+    original = {**dates, **others}
+    json_file = str(tmp_path / "sub-1_T1w.json")
+    save_json(json_file, original)
+
+    if error:
+        with pytest.raises(ValueError, match=error):
+            tuneup_bids_json_files([json_file], **kwargs)
+        assert load_json(json_file) == original
+        return
+
+    tuneup_bids_json_files([json_file], **kwargs)
+    result = load_json(json_file)
+    assert result.pop(HEUDICONV_VERSION_JSON_KEY)
+    assert result == (original if kept else others)
 
 
 BOLD = "func/sub-01_task-rest_bold"
