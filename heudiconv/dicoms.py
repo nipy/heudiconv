@@ -824,7 +824,6 @@ def embed_dicom_and_nifti_metadata(
     import os.path
 
     import dcmstack as ds
-    from dcmstack.dcmstack import default_meta_filter
     import nibabel as nb
 
     from heudiconv.utils import save_json
@@ -835,7 +834,7 @@ def embed_dicom_and_nifti_metadata(
             return {
                 key: _filter_nested_meta(value)
                 for key, value in meta.items()
-                if not default_meta_filter(key, value)
+                if not ds.default_meta_filter(key, value)
             }
         if isinstance(meta, list):
             return [_filter_nested_meta(value) for value in meta]

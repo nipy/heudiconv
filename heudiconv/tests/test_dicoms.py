@@ -8,8 +8,6 @@ from pathlib import Path
 from typing import Any
 import warnings
 
-import nibabel as nb
-import numpy as np
 import pydicom as dcm
 import pytest
 
@@ -113,12 +111,11 @@ def test_embed_dicom_and_nifti_metadata_nested(tmp_path: Path) -> None:
     dcm_data.OriginalAttributesSequence = dcm.Sequence([outer])
     dcmfile = tmp_path / "nested.dcm"
     dcm_data.save_as(dcmfile)
-    niftifile = tmp_path / "nifti.nii.gz"
-    nb.save(nb.Nifti1Image(np.zeros((2, 2, 2)), np.eye(4)), niftifile)
+    niftifile = op.join(TESTS_DATA_PATH, "sample_nifti.nii.gz")
     infofile = tmp_path / "infofile.json"
 
     embed_dicom_and_nifti_metadata(
-        [str(dcmfile)], str(niftifile), infofile, {"PatientPosition": "HFS"}
+        [str(dcmfile)], niftifile, infofile, {"PatientPosition": "HFS"}
     )
 
     out = json.loads(infofile.read_text())
