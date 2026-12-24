@@ -824,9 +824,22 @@ def embed_dicom_and_nifti_metadata(
     import os.path
 
     import dcmstack as ds
+    from dcmstack.dcmstack import default_meta_filter
     import nibabel as nb
 
     from heudiconv.utils import save_json
+
+    def _filter_nested_meta(meta: Any) -> Any:
+        """Apply dcmstack's metadata filter recursively."""
+        if isinstance(meta, dict):
+            return {
+                key: _filter_nested_meta(value)
+                for key, value in meta.items()
+                if not default_meta_filter(key, value)
+            }
+        if isinstance(meta, list):
+            return [_filter_nested_meta(value) for value in meta]
+        return meta
 
     # Note: dcmstack creates nibabel DICOM wrappers on its own, with the default
     # frame filters of nibabel (unlike our wrapper_from_file), and provides no
@@ -854,6 +867,7 @@ def embed_dicom_and_nifti_metadata(
     meta_info_str = ds.NiftiWrapper(new_nii).meta_ext.to_json()
     meta_info = json.loads(meta_info_str)
     assert isinstance(meta_info, dict)
+    meta_info = _filter_nested_meta(meta_info)
 
     if bids_info:
         meta_info.update(bids_info)
