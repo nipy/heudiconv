@@ -95,6 +95,42 @@ def test_embed_dicom_and_nifti_metadata(
     assert out3 == out2
 
 
+@pytest.mark.ai_generated
+def test_embed_dicom_and_nifti_metadata_nested(tmp_path: Path) -> None:
+    """Dates and patient information in nested sequences are not embedded"""
+    inner = dcm.Dataset()
+    inner.PatientName = "Made^Up"
+    inner.PatientBirthDate = "19000101"
+    inner.Manufacturer = "ACME"
+    inner.ImagePositionPatient = [1.0, 2.0, 3.0]
+    outer = dcm.Dataset()
+    outer.StudyDate = "19991231"
+    outer.ModifyingSystem = "PACS"
+    outer.ModifiedAttributesSequence = dcm.Sequence([inner])
+    dcm_data = dcm.dcmread(op.join(TESTS_DATA_PATH, "axasc35.dcm"))
+    dcm_data.OriginalAttributesSequence = dcm.Sequence([outer])
+    dcmfile = tmp_path / "nested.dcm"
+    dcm_data.save_as(dcmfile)
+    niftifile = op.join(TESTS_DATA_PATH, "sample_nifti.nii.gz")
+    infofile = tmp_path / "infofile.json"
+
+    embed_dicom_and_nifti_metadata(
+        [str(dcmfile)], niftifile, infofile, {"PatientPosition": "HFS"}
+    )
+
+    out = json.loads(infofile.read_text())
+    assert out["global"]["const"]["OriginalAttributesSequence"] == [
+        {
+            "ModifyingSystem": "PACS",
+            "ModifiedAttributesSequence": [
+                {"Manufacturer": "ACME", "ImagePositionPatient": [1.0, 2.0, 3.0]}
+            ],
+        }
+    ]
+    # fields from dcm2niix are not filtered
+    assert out["PatientPosition"] == "HFS"
+
+
 def test_group_dicoms_into_seqinfos() -> None:
     """Tests for group_dicoms_into_seqinfos"""
 
